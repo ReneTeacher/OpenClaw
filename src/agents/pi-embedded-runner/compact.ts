@@ -13,6 +13,7 @@ import type { EmbeddedPiCompactResult } from "./types.js";
 import { resolveHeartbeatPrompt } from "../../auto-reply/heartbeat.js";
 import { resolveChannelCapabilities } from "../../config/channel-capabilities.js";
 import { getMachineDisplayName } from "../../infra/machine-name.js";
+import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import { type enqueueCommand, enqueueCommandInLane } from "../../process/command-queue.js";
 import { isSubagentSessionKey } from "../../routing/session-key.js";
 import { resolveSignalReactionLevel } from "../../signal/reaction-level.js";
@@ -443,7 +444,59 @@ export async function compactEmbeddedPiSessionDirect(
         if (limited.length > 0) {
           session.agent.replaceMessages(limited);
         }
+        /**
+         * Plugin Lifecycle Hooks (before_compaction / after_compaction):
+         * - Triggered during the compaction process itself
+         * - before_compaction: after history limit, before session.compact()
+         * - after_compaction: after session.compact() completes
+         * - Used by external plugins for memory management, state flushing
+         * - Separate from internal hooks (command:compact) which fire in commands-compact.ts
+         * - Both are non-fatal: errors are logged but don't block compaction
+         * - 10-second timeout prevents a hanging plugin from blocking compaction indefinitely
+         */
+        const HOOK_TIMEOUT_MS = 10_000;
+        const hookRunner = getGlobalHookRunner();
+        if (hookRunner?.hasHooks("before_compaction")) {
+          let tokensBefore: number | undefined;
+          // Only estimate tokens for reasonably-sized sessions
+          if (session.messages.length < 2000) {
+            try {
+              tokensBefore = 0;
+              for (const message of session.messages) {
+                tokensBefore += estimateTokens(message);
+              }
+            } catch {
+              tokensBefore = undefined;
+            }
+          }
+          try {
+            await Promise.race([
+              hookRunner.runBeforeCompaction(
+                {
+                  messageCount: session.messages.length,
+                  tokenCount: tokensBefore,
+                },
+                {
+                  sessionKey: params.sessionKey,
+                  workspaceDir: resolvedWorkspace,
+                },
+              ),
+              new Promise((_, reject) =>
+                setTimeout(
+                  () => reject(new Error("before_compaction hook timed out")),
+                  HOOK_TIMEOUT_MS,
+                ),
+              ),
+            ]);
+          } catch (hookErr) {
+            log.warn(
+              `before_compaction hook error (non-fatal, session: ${params.sessionKey}): ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`,
+            );
+          }
+        }
+
         const result = await session.compact(params.customInstructions);
+
         // Estimate tokens after compaction by summing token estimates for remaining messages
         let tokensAfter: number | undefined;
         try {
@@ -458,6 +511,35 @@ export async function compactEmbeddedPiSessionDirect(
         } catch {
           // If estimation fails, leave tokensAfter undefined
           tokensAfter = undefined;
+        }
+
+        // Run after_compaction hook
+        if (hookRunner?.hasHooks("after_compaction")) {
+          try {
+            await Promise.race([
+              hookRunner.runAfterCompaction(
+                {
+                  messageCount: session.messages.length,
+                  tokenCount: tokensAfter,
+                  compactedCount: result.tokensBefore ?? 0,
+                },
+                {
+                  sessionKey: params.sessionKey,
+                  workspaceDir: resolvedWorkspace,
+                },
+              ),
+              new Promise((_, reject) =>
+                setTimeout(
+                  () => reject(new Error("after_compaction hook timed out")),
+                  HOOK_TIMEOUT_MS,
+                ),
+              ),
+            ]);
+          } catch (hookErr) {
+            log.warn(
+              `after_compaction hook error (non-fatal, session: ${params.sessionKey}): ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`,
+            );
+          }
         }
         return {
           ok: true,
