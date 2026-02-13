@@ -141,7 +141,9 @@ describe.skipIf(isWindows)("docker-setup.sh", () => {
     const assocCheck = spawnSync(systemBash, ["-c", "declare -A _t=()"], {
       encoding: "utf8",
     });
-    if (assocCheck.status === null || assocCheck.status === 0) {
+    if (assocCheck.status === 0 || assocCheck.status === null) {
+      // Skip runtime check when system bash supports associative arrays
+      // (not Bash 3.2) or when /bin/bash is unavailable (e.g. Windows).
       return;
     }
 
