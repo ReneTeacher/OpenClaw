@@ -452,6 +452,7 @@ export async function agentCommand(
             inputProvenance: opts.inputProvenance,
             streamParams: opts.streamParams,
             agentDir,
+            parentId: opts.parentId,
             onAgentEvent: (evt) => {
               // Track lifecycle end for fallback emission below.
               if (
