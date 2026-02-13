@@ -57,11 +57,13 @@ You can change the default in **Settings > Agents > Default model**, or switch p
 1. Add WhatsApp config via Web UI Settings or chat:
 
    ```json
-   "channels": {
-     "whatsapp": {
-       "selfChatMode": true,
-       "dmPolicy": "allowlist",
-       "allowFrom": ["+15551234567"]
+   {
+     "channels": {
+       "whatsapp": {
+         "selfChatMode": true,
+         "dmPolicy": "allowlist",
+         "allowFrom": ["+15551234567"]
+       }
      }
    }
    ```
