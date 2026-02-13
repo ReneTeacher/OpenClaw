@@ -382,6 +382,7 @@ export const OpenClawSchema = z
             z.literal("loopback"),
             z.literal("custom"),
             z.literal("tailnet"),
+            z.literal("dualstack"),
           ])
           .optional(),
         controlUi: z
