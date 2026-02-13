@@ -596,7 +596,11 @@ async function dispatchDiscordCommandInteraction(params: {
     await respond("This channel is disabled.");
     return;
   }
-  if (interaction.guild && channelConfig?.allowed === false) {
+  if (
+    interaction.guild &&
+    channelConfig?.allowed === false &&
+    (discordConfig?.groupPolicy ?? "open") !== "open"
+  ) {
     await respond("This channel is not allowed.");
     return;
   }
