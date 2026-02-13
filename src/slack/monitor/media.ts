@@ -115,16 +115,23 @@ export async function fetchWithSlackAuth(url: string, token: string): Promise<Re
   return fetch(resolvedUrl.toString(), { redirect: "follow" });
 }
 
+export type SlackMediaResult = {
+  path: string;
+  contentType?: string;
+  placeholder: string;
+};
+
+/**
+ * Downloads all files attached to a Slack message and returns them as an array.
+ * Returns `null` when no files could be downloaded.
+ */
 export async function resolveSlackMedia(params: {
   files?: SlackFile[];
   token: string;
   maxBytes: number;
-}): Promise<{
-  path: string;
-  contentType?: string;
-  placeholder: string;
-} | null> {
+}): Promise<SlackMediaResult[] | null> {
   const files = params.files ?? [];
+  const results: SlackMediaResult[] = [];
   for (const file of files) {
     const url = file.url_private_download ?? file.url_private;
     if (!url) {
@@ -151,16 +158,16 @@ export async function resolveSlackMedia(params: {
         params.maxBytes,
       );
       const label = fetched.fileName ?? file.name;
-      return {
+      results.push({
         path: saved.path,
         contentType: saved.contentType,
         placeholder: label ? `[Slack file: ${label}]` : "[Slack file]",
-      };
+      });
     } catch {
-      // Ignore download failures and fall through to the next file.
+      // Ignore download failures and try the next file.
     }
   }
-  return null;
+  return results.length > 0 ? results : null;
 }
 
 export type SlackThreadStarter = {
