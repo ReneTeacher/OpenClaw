@@ -8,6 +8,22 @@ export type SlackFile = {
   url_private_download?: string;
 };
 
+export type SlackAttachment = {
+  text?: string;
+  fallback?: string;
+  pretext?: string;
+  title?: string;
+  title_link?: string;
+  author_name?: string;
+  fields?: Array<{
+    title?: string;
+    value?: string;
+    short?: boolean;
+  }>;
+  footer?: string;
+  ts?: string;
+};
+
 export type SlackMessageEvent = {
   type: "message";
   user?: string;
@@ -22,6 +38,7 @@ export type SlackMessageEvent = {
   channel: string;
   channel_type?: "im" | "mpim" | "channel" | "group";
   files?: SlackFile[];
+  attachments?: SlackAttachment[];
 };
 
 export type SlackAppMentionEvent = {
