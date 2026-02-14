@@ -63,6 +63,8 @@ const DEFAULT_AUTO_ALLOW_SKILLS = false;
 const DEFAULT_SOCKET = "~/.openclaw/exec-approvals.sock";
 const DEFAULT_FILE = "~/.openclaw/exec-approvals.json";
 export const DEFAULT_SAFE_BINS = ["jq", "grep", "cut", "sort", "uniq", "head", "tail", "tr", "wc"];
+const SAFE_SHELL_BUILTINS = new Set(["cd", "pwd", "echo", "printf", "export", "unset"]);
+const UNSAFE_SHELL_BUILTINS = new Set(["eval", "exec", "source", "."]);
 
 function hashExecApprovalsRaw(raw: string | null): string {
   return crypto
@@ -1206,6 +1208,24 @@ export type ExecAllowlistEvaluation = {
   allowlistMatches: ExecAllowlistEntry[];
 };
 
+function isSafeBuiltinSegment(segment: ExecCommandSegment): boolean {
+  const rawExecutable = segment.resolution?.rawExecutable?.trim() ?? segment.argv[0]?.trim() ?? "";
+  if (!rawExecutable) {
+    return false;
+  }
+  if (rawExecutable.includes("/") || rawExecutable.includes("\\")) {
+    return false;
+  }
+  if (segment.resolution?.resolvedPath) {
+    return false;
+  }
+  const normalized = rawExecutable.toLowerCase();
+  if (UNSAFE_SHELL_BUILTINS.has(normalized)) {
+    return false;
+  }
+  return SAFE_SHELL_BUILTINS.has(normalized);
+}
+
 function evaluateSegments(
   segments: ExecCommandSegment[],
   params: {
@@ -1239,7 +1259,8 @@ function evaluateSegments(
       allowSkills && segment.resolution?.executableName
         ? params.skillBins?.has(segment.resolution.executableName)
         : false;
-    return Boolean(match || safe || skillAllow);
+    const safeBuiltin = isSafeBuiltinSegment(segment);
+    return Boolean(match || safe || skillAllow || safeBuiltin);
   });
 
   return { satisfied, matches };
